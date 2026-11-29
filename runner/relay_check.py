@@ -5,9 +5,10 @@
 결과 폴더의 runs.csv에 있는 실행마다 한 줄. 한도 쪽(의도한 버킷만 바닥인지)은 runner/e4_check.py로 본다.
 합격 판단 (docs/e6_runbook.md 5단계):
 - 502(그중 invalid_response), 529(Ollama 대기열이 가득 참), 취소(클라이언트가 끊음): 모두 0이어야 한다
-- 대기 추정 (전체와 에이전트별): Ollama로 보낼 때 Ollama에 가 있던 요청 수(active_at_start, 자기 포함)가
-  --parallel(OLLAMA_NUM_PARALLEL)을 넘은 행의 비율. 넘었으면 Ollama 안에서 기다렸을 수 있다.
-  10% 미만이어야 Ollama 대기열이 병목이 아니라고 본다 (E6-requests 기준. E6-input은 기록만).
+- 대기 추정 (전체와 에이전트별): 동시 요청 수 기준 대기 가능성 추정이다. Ollama로 보낼 때 Ollama에 가 있던
+  요청 수(active_at_start, 자기 포함)가 --parallel(OLLAMA_NUM_PARALLEL)을 넘은 행의 비율이다. 넘었으면
+  Ollama 안에서 기다렸을 수 있다는 뜻일 뿐, 실제로 기다린 시간의 비율이나 GPU 대기열을 직접 잰 값이 아니다.
+  10% 미만이면 Ollama 대기열이 병목이 아니라고 본다 (E6-requests 기준. E6-input은 기록만).
   에이전트별 값에서 a1(light)만 높으면 E6-input 초반에 light가 몰린 것이다
 그 밖: done_reason별 건수 (200만. length는 목표 길이까지 생성, stop은 모델이 일찍 멈춤)
 참고값 ("참고:" 뒤, 합격 기준 아님):
@@ -31,7 +32,10 @@ def read_csv(path: Path) -> list[dict]:
 
 
 def waited_share(rows: list[dict], parallel: int) -> float:
-    """보낼 때 Ollama에 가 있던 요청(자기 포함)이 병렬 수보다 많았던 행의 비율. 행이 없으면 0."""
+    """보낼 때 Ollama에 가 있던 요청(자기 포함)이 병렬 수보다 많았던 행의 비율. 행이 없으면 0.
+
+    동시 요청 수 기준 대기 가능성 추정이다. 실제 대기 시간이나 GPU 대기열을 잰 값이 아니다.
+    """
     return sum(int(r["active_at_start"]) > parallel for r in rows) / len(rows) if rows else 0.0
 
 

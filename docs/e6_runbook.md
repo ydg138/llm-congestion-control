@@ -122,7 +122,9 @@ $R = (Get-ChildItem results -Directory -Filter "E6_*" | Sort-Object Name | Selec
 | 실행 상태 | 실행기 마지막 출력, runs.csv | completed·대조 OK | completed·대조 OK |
 | 의도한 버킷만 바닥 | e4_check 최소 잔량 | 요청만 0% 근처, 입력·출력은 높음 | 입력만 0% 근처, 요청·출력은 높음 |
 | Ollama 오류 | relay_check | 502 0 (invalid_response 0) · 529 0 · 취소 0 | 같음 |
-| Ollama 대기열 | relay_check `대기 추정(>4)` | 10% 미만 | **기록만** (합격 기준 아님) |
+| Ollama 대기 가능성 (동시 요청 수 기준) | relay_check `대기 추정(>4)` | 10% 미만 | **기록만** (합격 기준 아님) |
+
+`대기 추정`은 **동시 요청 수 기준 대기 가능성 추정**이다. Ollama로 보낼 때 Ollama에 가 있던 요청 수(`active_at_start`, 자기 포함)가 `--parallel`(4)을 넘은 요청의 비율이다. 넘었으면 Ollama 안에서 기다렸을 수 있다는 뜻일 뿐, 실제로 기다린 시간의 비율이나 GPU 대기열을 직접 잰 값이 아니다.
 
 E6-input의 대기 추정을 기록만 하는 이유: 처음 약 10초 동안 light가 입력 버킷을 거의 다 가져가 Ollama에 초당 10건 이상 보내는 것은 구조적이라(가짜 서버 리허설에서 C2·C3 모두 light가 8~10초에 끝남, heavy 429 약 4,800번), 한도를 낮춰도 해결되지 않는다. 에이전트별 값에서 a1만 높으면 이 몰림이다. 결과를 공유할 때 전체·에이전트별 값을 같이 적는다.
 
