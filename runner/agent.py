@@ -8,6 +8,7 @@
 """
 
 import asyncio
+import random
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -26,7 +27,8 @@ class AgentSpec(NamedTuple):
 
 @dataclass(frozen=True)
 class AgentConfig:
-    poll_seconds: float = 0.005     # can_send를 다시 확인하는 간격
+    poll_seconds: float = 0.005     # can_send를 다시 확인하는 간격 (평균)
+    poll_jitter: float = 0.5        # 실제 간격 = poll_seconds × U(1 - jitter, 1 + jitter), 에이전트마다 다르게
     timeout_seconds: float = 60.0   # 요청 하나를 기다리는 최대 시간
 
 
@@ -87,13 +89,15 @@ class Agent:
     """에이전트 하나. Agent(...).run()으로 돌린다."""
 
     def __init__(self, spec: AgentSpec, tasks, controller, base_url: str, log, progress: Progress,
-                 cfg: AgentConfig | None = None):
+                 cfg: AgentConfig | None = None, seed: int = 0):
         self.spec = spec
         self.controller = controller
         self.url = base_url + "/generate"
         self.log = log
         self.progress = progress
         self.cfg = cfg or AgentConfig()
+        # 폴링 간격용 에이전트 전용 난수. 같은 (seed, agent_id)면 같은 순서. "poll:"은 작업 생성 난수와 겹치지 않게
+        self.poll_rng = random.Random(f"poll:{seed}:{spec.agent_id}")
         self.pending = deque((task, 0) for task in tasks)   # 보낼 차례인 (작업, 재시도 횟수)
         self.running = set()                                # 응답 대기 또는 재시도 대기 중인 태스크
         self.errors = []                                    # 하위 태스크에서 난 예외 (코드 버그)
@@ -130,9 +134,18 @@ class Agent:
                 self.running.add(t)
                 t.add_done_callback(self._finished)
             else:
-                await asyncio.sleep(self.cfg.poll_seconds)  # C5의 can_send는 시간만 지나도 참이 되므로 폴링
+                await asyncio.sleep(self.poll_wait())       # C5의 can_send는 시간만 지나도 참이 되므로 폴링
         if self.errors:                                     # 마지막 작업에서 난 예외는 루프가 끝난 뒤에야 보인다
             raise self.errors[0]
+
+    def poll_wait(self) -> float:
+        """다음 폴링까지 기다릴 초 = poll_seconds × U(1 - poll_jitter, 1 + poll_jitter).
+
+        위상 효과(Floyd & Jacobson 1992) 막기: 에이전트들이 같은 간격으로 같은 순간에 깨어나
+        늘 같은 순서로 보내지 않도록 에이전트마다 간격을 흔든다.
+        """
+        jitter = self.cfg.poll_jitter
+        return self.cfg.poll_seconds * self.poll_rng.uniform(1 - jitter, 1 + jitter)
 
     def _finished(self, t: asyncio.Task) -> None:
         self.running.discard(t)

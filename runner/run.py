@@ -42,7 +42,7 @@ async def run_agents(agents, n_tasks: int, seed: int, base_url: str, log, limits
     """모든 에이전트를 함께 돌린다. 안전장치가 먼저 걸리면 에이전트를 멈추고 RunAborted를 올린다."""
     runs = [Agent(spec, make_tasks(spec.agent_id, spec.agent_class, n_tasks, seed),
                   make_controller(spec.controller, seed=seed * 1000 + i),  # C1 지터가 에이전트끼리 같지 않게
-                  base_url, log, progress).run()
+                  base_url, log, progress, seed=seed).run()    # seed: 폴링 간격 흔들기 (같은 시드면 같은 순서)
             for i, spec in enumerate(agents)]
     work = asyncio.gather(*runs)
     guard = asyncio.create_task(watch(progress, limits))
