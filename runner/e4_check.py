@@ -74,8 +74,10 @@ def window_rates(rows: list[dict], start: float, end: float) -> dict[str, dict[s
 def format_rates(rates: dict[str, dict[str, float]], refill: dict[str, float]) -> str:
     """'전체: 요청 0.3/초(60%), 입력 120/초(60%), 출력 15/초(15%) / a1: ...'. %는 값 ÷ 충전 속도.
 
-    구간 시작에 버킷에 쌓여 있던 양(최대 용량)까지 더 쓸 수 있으므로 100%를 조금 넘을 수 있다.
-    넘는 양은 최대 용량 ÷ (충전 속도 × 구간 길이). 예: 입력 10000 ÷ (5000 × 30초) ≈ 7%p, 요청 10 ÷ (20 × 30초) ≈ 2%p
+    구간 시작에 버킷에 쌓여 있던 양(최대 용량)까지 더 쓸 수 있으므로 100%를 넘을 수 있다.
+    입장 기준이라면 초과분은 최대 capacity/(rate×구간 길이)지만
+    (예: 입력 10000 ÷ (5000 × 30초) ≈ 7%p, 요청 10 ÷ (20 × 30초) ≈ 2%p), 이 지표는 완료(t_done) 기준이라
+    구간 시작 전에 입장한 요청이 구간 안에서 끝나면 그보다 더 넘을 수 있다.
     """
     parts = []
     for name, r in rates.items():
