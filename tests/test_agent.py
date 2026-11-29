@@ -133,6 +133,25 @@ def test_error_in_last_task_is_raised():
     assert progress.active == 0
 
 
+def poll_waits(agent_id: str, seed: int, n: int = 5) -> list[float]:
+    """서버 없이 Agent를 만들어 폴링 대기 n개를 뽑는다 (poll_wait는 네트워크를 쓰지 않음)."""
+    agent = Agent(AgentSpec(agent_id, "light", "C2"), [], None, "", None, None, seed=seed)
+    return [agent.poll_wait() for _ in range(n)]
+
+
+def test_poll_wait_same_seed_and_agent_gives_same_order():
+    assert poll_waits("a1", 1) == poll_waits("a1", 1)      # 같은 시드·agent_id → 같은 대기 순서
+
+
+def test_poll_wait_differs_by_agent():
+    assert poll_waits("a1", 1) != poll_waits("a2", 1)      # agent_id가 다르면 다른 순서 (위상이 갈림)
+
+
+def test_poll_wait_range_by_hand():
+    # 손계산: 0.005 × U(0.5, 1.5) → 0.0025 ~ 0.0075초
+    assert all(0.0025 <= w <= 0.0075 for w in poll_waits("a1", 1, 100))
+
+
 class CallLog:
     """report가 어떤 메서드를 불렀는지만 기록하는 가짜 컨트롤러."""
 
