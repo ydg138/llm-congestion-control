@@ -18,7 +18,7 @@ from runner.agent import AgentSpec
 from runner.experiments import E1, E1_SERVER, E3, E6, Condition
 from runner.request_log import RequestLog
 from runner.run import REPO, Backend, check, parse_args, run_experiment, run_once, save_stats, server_launch
-from runner.server_proc import ServerTimes, free_port, server_command
+from runner.server_proc import ServerTimes, free_port, server_command, venv_python
 from runner.watchdog import Limits
 
 
@@ -186,6 +186,12 @@ def test_attach_runs_on_existing_server_without_starting_one(server, tmp_path):
     assert (tmp_path / row["csv"].replace(".csv", "_stats.json")).is_file()
 
 
+def test_venv_python_path_by_os(tmp_path):
+    # Windows venv는 Scripts\\python.exe, macOS·Linux venv는 bin/python
+    assert venv_python(tmp_path, "nt") == tmp_path / ".venv" / "Scripts" / "python.exe"
+    assert venv_python(tmp_path, "posix") == tmp_path / ".venv" / "bin" / "python"
+
+
 # ---------- E6 ----------
 
 def test_e6_relay_num_ctx_is_4096():
@@ -193,8 +199,7 @@ def test_e6_relay_num_ctx_is_4096():
     assert server_launch(E6[0], Backend("ollama"))[1][-1] == "4096"
 
 
-@pytest.mark.skipif(not (REPO / ".venv" / "Scripts" / "python.exe").is_file(),
-                    reason="서버를 띄울 .venv가 없음 (Windows)")
+@pytest.mark.skipif(not venv_python(REPO).is_file(), reason="서버를 띄울 .venv가 없음")
 def test_e6_one_run_on_mock_backend(tmp_path):
     """--backend mock(기본)으로 E6-input C2 한 건. 노트북 리허설과 같은 경로 (서버를 실제 프로세스로 띄움)."""
     cond = replace(E6[0], tasks=5)                          # --tasks 5와 같은 빠른 확인

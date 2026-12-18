@@ -5,7 +5,8 @@
     python -m runner.run --exp E1 --controller C2 --seed 1
     python -m runner.run --exp E6 --seed 1 --backend ollama     # E6 (Ollama를 먼저 켬, docs/e6_runbook.md)
 
-서버는 이 저장소의 server/를 .venv\\Scripts\\python.exe로 띄운다. 다른 서버 폴더는 --server-dir로 준다.
+서버는 이 저장소의 server/를 .venv 파이썬(Windows는 .venv\\Scripts\\python.exe, macOS·Linux는
+.venv/bin/python)으로 띄운다. 다른 서버 폴더는 --server-dir로 준다.
 --backend ollama면 가짜 서버 대신 Ollama 중계 서버(runner/real_adapter.py)를 실행마다 새로 띄운다.
 
 명령 한 번의 결과는 results/<exp>_<YYYYmmdd-HHMMSS>/ 폴더 하나에 모인다:

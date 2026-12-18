@@ -1,10 +1,11 @@
-"""실험 서버를 실행마다 새로 띄우고 끈다. Windows 전용 (.venv\\Scripts\\python.exe, taskkill).
+"""실험 서버를 실행마다 새로 띄우고 끈다. Windows·macOS·Linux 모두 저장소의 .venv 파이썬으로 띄운다.
 
 서버는 가짜 LLM 서버(server.mock_llm, 기본) 또는 Ollama 중계 서버(runner.real_adapter)다.
 서버를 새로 띄우면 버킷·통계가 초기화되고 새 run_id가 생긴다 (docs/interface.md 1절).
 """
 
 import json
+import os
 import socket
 import subprocess
 import time
@@ -36,6 +37,13 @@ def port_open(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def venv_python(server_dir: Path, os_name: str = os.name) -> Path:
+    """서버를 띄울 .venv 파이썬. Windows는 .venv\\Scripts\\python.exe, macOS·Linux는 .venv/bin/python."""
+    if os_name == "nt":
+        return server_dir / ".venv" / "Scripts" / "python.exe"
+    return server_dir / ".venv" / "bin" / "python"
+
+
 def server_command(python: Path, port: int, log_dir: Path, config: Path | None,
                    module: str = "server.mock_llm", extra_args=()) -> list[str]:
     """서버를 띄우는 명령. 서버는 cwd=server_dir로 돌므로 경로는 모두 절대경로로 넘긴다.
@@ -52,7 +60,7 @@ def server_command(python: Path, port: int, log_dir: Path, config: Path | None,
 def start_server(server_dir: Path, config: Path | None, log_dir: Path, port: int, out_path: Path,
                  module: str = "server.mock_llm", extra_args=()) -> subprocess.Popen:
     """서버를 띄운다. module·extra_args를 주지 않으면 가짜 서버다."""
-    python = server_dir / ".venv" / "Scripts" / "python.exe"
+    python = venv_python(server_dir)
     if not python.is_file():
         raise FileNotFoundError(f"서버 venv가 없음: {python} (서버의 docs/SERVER_README.md 참고)")
     cmd = server_command(python, port, log_dir, config, module, extra_args)
@@ -84,16 +92,19 @@ def stop_server(proc: subprocess.Popen, port: int, times: ServerTimes = ServerTi
     """서버 프로세스 트리를 끄고 포트가 닫혔는지 확인한다."""
     time.sleep(times.flush_seconds)                         # 서버 CSV의 마지막 표본이 기록되게
     if proc.poll() is None:                                 # 이미 끝난 PID에는 쓰지 않는다 (PID 재사용 위험)
-        # 런처(.venv의 python.exe)와 자식 인터프리터를 함께 끈다 (/T: 프로세스 트리, /F: 강제)
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        if os.name == "nt":
+            # 런처(.venv의 python.exe)와 자식 인터프리터를 함께 끈다 (/T: 프로세스 트리, /F: 강제)
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        else:
+            proc.kill()                                     # macOS·Linux의 .venv/bin/python은 런처가 없다. 강제 종료
         try:
             proc.wait(times.stop_seconds)
         except subprocess.TimeoutExpired:
-            proc.kill()                                     # taskkill이 실패했을 때의 마지막 수단
+            proc.kill()                                     # 위 종료가 실패했을 때의 마지막 수단
             proc.wait(times.stop_seconds)
     deadline = time.monotonic() + times.stop_seconds
     while port_open(port):
         if time.monotonic() > deadline:
-            raise RuntimeError(f"서버를 껐는데 포트 {port}가 아직 열려 있음. "
-                               f"'netstat -ano | findstr :{port}'로 PID를 찾아 끌 것")
+            find = f"netstat -ano | findstr :{port}" if os.name == "nt" else f"lsof -i :{port}"
+            raise RuntimeError(f"서버를 껐는데 포트 {port}가 아직 열려 있음. '{find}'로 PID를 찾아 끌 것")
         time.sleep(times.poll_seconds)
