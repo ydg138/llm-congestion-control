@@ -43,7 +43,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-토큰 버킷, 지연 모델, 컨트롤러 규칙을 손으로 계산한 값과 비교한다. 240개가 통과해야 한다.
+토큰 버킷, 지연 모델, 컨트롤러 규칙을 손으로 계산한 값과 비교한다. 244개가 통과해야 한다.
 
 ### 2. 짧은 확인 실행 (약 20초)
 
@@ -64,6 +64,25 @@ python3 -m venv .venv
 결과는 `results/<실험>_<시각>/`에 실행마다 요청 로그 CSV, 서버 통계 JSON, `runs.csv`(실행 목록), `server/`(서버 상태 로그)로 남는다. 형식은 `docs/interface.md`.
 
 E6(로컬 LLM)는 GPU와 Ollama(`llama3.1:8b`)가 있어야 한다. 절차는 `docs/e6_runbook.md`. 환경이 없으면 아래 릴리스의 결과 zip으로 확인한다.
+
+### 4. Jain 지수 다시 계산 (몇 초)
+
+```bash
+.venv/bin/python -m analysis.report_tables results/E4_<시각>
+.venv/bin/python -m analysis.plot results/E4_<시각>
+```
+
+결과 폴더 안 `analysis/`에 실행별 지표(`metrics_per_run.csv`), 조건별 평균 · 표준편차 · 최소 · 최대(`summary.csv`), 공정성 비교 그래프(`fairness_comparison.png`), 실행별 누적 토큰 그래프가 생긴다. Jain 지수는 두 에이전트가 같이 돈 구간에 끝난 성공 요청의 입력 + 출력 토큰으로 계산한다 (`analysis/metrics.py`).
+
+아래 결과표는 실험을 다시 돌리지 않고 릴리스의 확정 zip으로 바로 확인할 수 있다.
+
+```bash
+curl -LO https://github.com/ydg138/llm-congestion-control/releases/download/v1.0-presentation/E4_20261129-214521.zip
+unzip -q E4_20261129-214521.zip
+.venv/bin/python -m analysis.report_tables E4_20261129-214521
+```
+
+`E4_20261129-214521/analysis/summary.csv`의 `token_jain_mean`과 `heavy_share_mean`이 아래 결과표 값이다 (예: E4-requests C2 0.663 · 0.86, C3 0.901 · 0.66). zip이 Windows에서 만들어져 `unzip`이 역슬래시 경고를 내지만 정상으로 풀린다. Windows는 탐색기로 풀고 `curl` 대신 `curl.exe`를 쓴다. E6은 `E6_20261129-165514.zip`을 풀어 `E6_20261129-165514` 폴더에 같은 명령을 쓴다 (zip 안의 나머지 두 폴더는 시험 실행).
 
 ### 발표에 쓴 결과 파일
 
@@ -100,6 +119,8 @@ C3는 출력 길이를 보내기 전에 모르므로, 요청을 보낼 때 예�
 
 ## 결과 (E4, 두 에이전트가 같이 돈 구간의 토큰 Jain 지수, 5회 평균)
 
+`analysis.report_tables`로 다시 계산한 값이다 (빠른 시작 4절).
+
 | 병목 | C2 | C3 | 무거운 쪽 토큰 몫 (C2 → C3) |
 | --- | --- | --- | --- |
 | 요청 수 한도 (초당 20건) | 0.663 (0.601\~0.726) | **0.901** (0.808\~0.991) | 86% → 66% |
@@ -118,7 +139,7 @@ C3는 출력 길이를 보내기 전에 모르므로, 요청을 보낼 때 예�
 server/     가짜 LLM 서버: 토큰 버킷(요청·입력·출력), 대기열, 지연 모델, 429·529
 client/     컨트롤러 C0~C5
 runner/     작업량 생성, 실험 정의·실행, CSV 기록, E4 확인 도구, E6 중계 서버
-analysis/   그래프와 통계
+analysis/   토큰 Jain 지수 계산(metrics.py), 통계표(report_tables.py), 그래프(plot.py)
 scripts/    측정·검증 보조 스크립트
 tests/      손으로 계산한 값으로 확인하는 테스트
 docs/       설계 문서 (plan.md 전체 설계, c3_design.md, interface.md 로그 형식)
