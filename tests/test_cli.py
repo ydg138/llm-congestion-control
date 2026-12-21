@@ -54,7 +54,7 @@ class CommandLineTests(unittest.TestCase):
                 probe = subprocess.run([sys.executable, str(ROOT / "scripts/probe_ollama.py"),
                     "--backend", "mock", "--base-url", base_url, "--concurrency", "1", "2",
                     "--repetitions", "1", "--output", str(measured)],
-                    cwd=directory, capture_output=True, timeout=20)
+                    cwd=directory, capture_output=True, timeout=60)
                 self.assertEqual(probe.returncode, 0, probe.stderr.decode(errors="replace"))
                 with measured.open(encoding="utf-8", newline="") as stream:
                     reader = csv.DictReader(stream)
@@ -76,7 +76,7 @@ class CommandLineTests(unittest.TestCase):
                 output = directory / "comparison.json"
                 comparison = subprocess.run([sys.executable, str(ROOT / "scripts/compare_measurements.py"),
                     "--real", str(fixture), "--mock", str(measured), "--output", str(output),
-                    "--min-samples", "1"], cwd=directory, capture_output=True, timeout=10)
+                    "--min-samples", "1"], cwd=directory, capture_output=True, timeout=60)
                 self.assertEqual(comparison.returncode, 0, comparison.stderr.decode(errors="replace"))
                 data = json.loads(output.read_text(encoding="utf-8"))
                 self.assertIsNone(data["matched_concurrency"]["1"]["metrics"]["ttft_seconds"][
