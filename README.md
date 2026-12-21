@@ -19,30 +19,35 @@
 
 ## 빠른 시작
 
-Python 3.11 이상. Windows PowerShell 기준이고, macOS·Linux는 `.venv\Scripts\python.exe` 대신 `.venv/bin/python`을 쓴다.
+**Python 3.11 이상**이 필요하다 (`python3 --version`으로 확인). macOS 기본 `python3`는 3.9일 수 있으니, 그렇다면 python.org나 Homebrew로 3.11 이상을 설치한다. 아래 명령은 macOS·Linux 기준이고, Windows는 바로 아래 표대로 바꾼다.
 
-```powershell
+| | macOS · Linux | Windows (PowerShell) |
+| --- | --- | --- |
+| 가상환경 만들기 | `python3 -m venv .venv` | `python -m venv .venv` |
+| 가상환경의 python | `.venv/bin/python` | `.venv\Scripts\python.exe` |
+
+```bash
 git clone https://github.com/ydg138/llm-congestion-control.git
 cd llm-congestion-control
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
-**가상환경 이름은 반드시 `.venv`로 한다.** 실험 실행기가 저장소의 `.venv`로 가짜 서버를 직접 띄운다.
+**가상환경 이름은 반드시 `.venv`로 한다.** 실험 실행기가 저장소의 `.venv`로 가짜 서버를 직접 띄운다. 명령마다 가상환경의 python을 직접 부르므로 가상환경을 켤(activate) 필요는 없다.
 
 ### 1. 테스트 (약 40초)
 
-```powershell
-.venv\Scripts\python.exe -m pytest -q
+```bash
+.venv/bin/python -m pytest -q
 ```
 
-토큰 버킷, 지연 모델, 컨트롤러 규칙을 손으로 계산한 값과 비교한다. 239개가 통과해야 한다.
+토큰 버킷, 지연 모델, 컨트롤러 규칙을 손으로 계산한 값과 비교한다. 240개가 통과해야 한다.
 
 ### 2. 짧은 확인 실행 (약 20초)
 
-```powershell
-.venv\Scripts\python.exe -m runner.run --exp E4 --controller C3 --seed 1 --tasks 20
-.venv\Scripts\python.exe -m runner.e4_check results\E4_<시각>
+```bash
+.venv/bin/python -m runner.run --exp E4 --controller C3 --seed 1 --tasks 20
+.venv/bin/python -m runner.e4_check results/E4_<시각>
 ```
 
 첫 줄은 가짜 서버를 띄워 E4 병목 2종을 C3로 한 번씩 돌린다. 두 줄 모두 `completed, 대조 OK`가 나오면 된다. 둘째 줄의 `<시각>`은 첫 줄 끝에 출력된 결과 폴더 이름이다.
@@ -51,12 +56,12 @@ python -m venv .venv
 
 | 명령 | 내용 | 소요 시간 |
 | --- | --- | --- |
-| `.venv\Scripts\python.exe -m runner.run --exp E4` | E4: 병목 2종 × C2·C3 × 시드 1\~5 = 20회 | 약 35분 |
-| `.venv\Scripts\python.exe -m runner.run --exp minimum` | E1·E3 × 시드 1\~5 | 약 20분 |
+| `.venv/bin/python -m runner.run --exp E4` | E4: 병목 2종 × C2·C3 × 시드 1\~5 = 20회 | 약 35분 |
+| `.venv/bin/python -m runner.run --exp minimum` | E1·E3 × 시드 1\~5 | 약 20분 |
 
 결과는 `results/<실험>_<시각>/`에 실행마다 요청 로그 CSV, 서버 통계 JSON, `runs.csv`(실행 목록), `server/`(서버 상태 로그)로 남는다. 형식은 `docs/interface.md`.
 
-E6(실제 LLM)는 GPU와 Ollama(`llama3.1:8b`)가 있어야 한다. 절차는 `docs/e6_runbook.md`. 환경이 없으면 아래 릴리스의 결과 zip으로 확인한다.
+E6(로컬 LLM)는 GPU와 Ollama(`llama3.1:8b`)가 있어야 한다. 절차는 `docs/e6_runbook.md`. 환경이 없으면 아래 릴리스의 결과 zip으로 확인한다.
 
 ### 발표에 쓴 결과 파일
 
@@ -65,7 +70,7 @@ E6(실제 LLM)는 GPU와 Ollama(`llama3.1:8b`)가 있어야 한다. 절차는 `d
 | zip | 내용 |
 | --- | --- |
 | `E4_20261129-214521.zip` | **E4 확정** (아래 결과표) |
-| `E6_20261129-165514.zip` | **E6 확정** (실제 Ollama) |
+| `E6_20261129-165514.zip` | **E6 확정** (로컬 Ollama) |
 | `minimum_20261119-212845.zip` | E1·E3 (실행기 지터 적용 전) |
 | 그 밖의 zip | 지터 전 실행, E6 보정·측정 자료 (참고용) |
 
@@ -89,7 +94,7 @@ C3는 출력 길이를 보내기 전에 모르므로, 요청을 보낼 때 예�
 | E1 | 에이전트 1개, C0(동시성 1·8·32·64)·C1·C2 | 처리량, 429 비율 |
 | E3 | 같은 크기 C2 에이전트 2개, 한쪽이 10초 늦게 합류 | AIMD 공정성 수렴 (Chiu & Jain) |
 | **E4** | **가벼운 에이전트(입력 100) + 무거운 에이전트(입력 1,000)**, 병목 2종 × C2·C3 | **토큰 기준 Jain 지수**, 무거운 쪽 토큰 몫, 처리량 |
-| E6 | E4 축소판을 실제 LLM(Ollama) 앞 중계 서버로 | 가짜 서버에서 본 경향이 나오는가 |
+| E6 | E4 축소판을 로컬 LLM(Ollama) 앞 중계 서버로 (중계 서버는 API 한도만 검사) | 가짜 서버에서 본 경향이 나오는가 |
 
 ## 결과 (E4, 두 에이전트가 같이 돈 구간의 토큰 Jain 지수, 5회 평균)
 
@@ -100,7 +105,7 @@ C3는 출력 길이를 보내기 전에 모르므로, 요청을 보낼 때 예�
 
 - **요청 수 병목**: C2는 요청 수를 공평하게 나누므로 무거운 쪽이 토큰을 86% 가져간다. C3가 이를 크게 줄인다. 같이 돈 구간의 요청 처리량은 충전 속도 대비 C2 84\~90%, C3 86\~90%로 손해가 없다.
 - **입력 토큰 병목 (한계)**: C2가 이미 공정하고 C3는 가벼운 쪽으로 치우친다. 버킷 잔량이 적을 때 큰 요청만 막혀 429가 무거운 쪽에 몰리기 때문으로 본다.
-- **E6 (실제 Ollama)**: 요청 병목에서 C3 0.725 > C2 0.649로 방향은 같지만 E4만큼 공정하지 않다. 무거운 쪽의 공정한 몫이 RTT당 요청 1건보다 작으면 C3가 C2와 같아진다 (한계).
+- **E6 (로컬 Ollama)**: 요청 병목에서 C3 0.725 > C2 0.649로 방향은 같지만 E4만큼 공정하지 않다. 무거운 쪽의 공정한 몫이 RTT당 요청 1건보다 작으면 C3가 C2와 같아진다 (한계).
 - **실행기 위상 효과**: 두 에이전트가 같은 5ms 주기로 깨어나 한쪽이 늘 먼저 보내는 현상(TCP phase effect)을 발견해, 에이전트별 무작위 폴링 지터로 고쳤다. 위 값은 모두 지터 적용 후 값이다.
 
 자세한 해석과 한계는 `docs/plan.md` 1절, `docs/week13.md`.
