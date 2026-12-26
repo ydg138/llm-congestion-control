@@ -43,7 +43,12 @@ E3 = [Condition("E3", "C2", (AgentSpec("a1", "light", "C2", 0.0),
 # E4: light 1개 + heavy_in 1개(입력 10배)가 같은 컨트롤러로 동시에 시작. 토큰 공정성을 병목 2종에서 비교
 # 병목은 exp 이름에 넣는다 (E4-input, E4-requests). 라벨은 컨트롤러 이름 그대로라 --controller C2가 된다
 # C3는 client/factory.py에 들어오면(PR #12) 코드를 고치지 않아도 조건이 생긴다
-E4_CONTROLLERS = tuple(c for c in ("C2", "C3") if c in NAMES)
+# 2차 제출: C3-ecn(남은 한도가 20%보다 적으면 429 전에 창을 절반으로)도 factory에 들어오면 E4 조건이 생긴다
+#   factory에 들어오기 전에는 걸러져서 C2·C3만 남는다 (E4 20회)
+C3_ECN = "C3-ecn"                       # 동규 PR(factory)에서 정한 이름과 같아야 한다
+E4_CONTROLLERS = tuple(c for c in ("C2", "C3", C3_ECN) if c in NAMES)
+# E6(실제 Ollama)에도 C3-ecn을 넣는다. 가짜 서버에서 본 효과가 실제 LLM에서도 나는지 확인하려고
+E6_CONTROLLERS = E4_CONTROLLERS
 # 에이전트당 작업 수. 두 에이전트가 같이 도는 구간이 약 30초가 되게 정했다 (빠른 쪽이 끝나면 구간 끝)
 #   requests: 초당 20건을 반씩(요청 공정) → 에이전트마다 초당 10건 → 300개면 약 30초
 #   input: 초당 5000토큰을 반씩(토큰 공정) → light 2500/100 = 초당 25건 → 750개면 약 30초
@@ -81,11 +86,12 @@ E6_MEASURE = CONFIGS / "e6_measure.json"        # 긴 입력 측정용: 모든 �
 #   input: 100 × 100 + 100 × 1000 = 110,000토큰 ÷ 초당 1000 = 실행 하나 약 110초
 #          (light는 리허설에서 8~10초에 끝나 같이 도는 구간이 짧다. 나머지는 heavy 혼자)
 #   requests: 200건 ÷ 초당 3건 = 약 67초
-#   → 시드 하나(4회) 약 6분, 시드 3개 약 20분
+#   → 시드 하나(4회) 약 6분, 시드 3개 약 20분 (1차 실측: 12회 16분)
+#   2차: C3-ecn까지 3개 × 시드 5 = 30회, 1차 실측 기준 약 40분
 E6_TASKS = {"input": 100, "requests": 100}
 E6 = [Condition(f"E6-{neck}", c, light_and_heavy(c), E6_TASKS[neck], server)
-      for neck, server in E6_SERVERS.items() for c in E4_CONTROLLERS]
-E6_SEEDS = (1, 2, 3)                    # 실제 Ollama는 오래 걸려 3회 (SEEDS와 따로)
+      for neck, server in E6_SERVERS.items() for c in E6_CONTROLLERS]
+E6_SEEDS = (1, 2, 3, 4, 5)              # 1차는 3회였다. 2차에서 E4와 같은 5회로 늘린다 (SEEDS와 따로 둔다)
 
 EXPERIMENTS = {"E1": E1, "E3": E3, "E4": E4, "E6": E6,
                "minimum": E1 + E3}                          # minimum: 최소 단계 관문 (E4·E6는 넣지 않음)

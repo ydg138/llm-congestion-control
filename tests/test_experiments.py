@@ -1,6 +1,9 @@
 """실험 정의(E1·E3·E4·E6)와 반복 순서를 확인한다."""
 
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -12,8 +15,12 @@ from runner.real_adapter import load_config
 from runner.relay_rules import RelayConfig
 from runner.workload import AGENT_CLASSES
 
+ROOT = Path(__file__).resolve().parents[1]                 # 저장소 맨 위 폴더
+
 E1_LABELS = ["C0-1", "C0-8", "C0-32", "C0-64", "C1", "C2"]
-E4_LABELS = ["C2"] + (["C3"] if "C3" in NAMES else [])     # C3는 PR #12가 factory에 넣은 뒤에 생긴다
+E4_LABELS = (["C2"] + (["C3"] if "C3" in NAMES else [])   # C3는 PR #12가 factory에 넣은 뒤에 생긴다
+             + (["C3-ecn"] if "C3-ecn" in NAMES else []))   # C3-ecn은 2차 제출용. factory에 들어온 뒤에 생긴다
+E6_LABELS = E4_LABELS                                       # E6는 E4와 같은 컨트롤러를 쓴다
 
 
 def test_e1_has_six_single_agent_conditions():
@@ -69,6 +76,19 @@ def test_e4_runs_and_minimum_unchanged():
     assert len(select("minimum")) == 35                     # E4는 minimum에 넣지 않는다
 
 
+def test_c3_ecn_joins_e4_and_e6_once_in_factory():
+    # factory에 C3-ecn이 들어온 상황을 새 파이썬 프로세스에서 흉내 낸다 (이 프로세스의 모듈은 건드리지 않음)
+    code = (
+        "import client.factory as f; f.NAMES = f.NAMES + ('C3-ecn',)\n"
+        "from runner.experiments import E4, E6, select\n"
+        "assert [c.label for c in E4 if c.exp == 'E4-input'] == ['C2', 'C3', 'C3-ecn']\n"
+        "assert [c.label for c in E6 if c.exp == 'E6-input'] == ['C2', 'C3', 'C3-ecn']\n"
+        "assert len(select('E4')) == 30 and len(select('E6')) == 30   # 병목 2종 × 3개 × 시드 5\n"
+        "assert len(select('minimum')) == 35                # E1·E3는 그대로\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=ROOT)
+
+
 def per_second(cfg: dict, input_tokens: int, max_output: int = 64) -> dict:
     """버킷마다 이 크기 요청을 초당 몇 건까지 받을 수 있나 = 충전 속도 ÷ 요청당 비용."""
     return {"requests": cfg["refill_rate"] / 1,
@@ -97,7 +117,7 @@ def test_e4_temporary_configs_by_hand():
 # ---------- E6: E4 축소판을 Ollama에서 ----------
 
 def test_e6_same_agents_as_e4_with_own_tasks_and_configs():
-    assert [(c.exp, c.label) for c in E6] == [(f"E6-{n}", l) for n in ("input", "requests") for l in E4_LABELS]
+    assert [(c.exp, c.label) for c in E6] == [(f"E6-{n}", l) for n in ("input", "requests") for l in E6_LABELS]
     for c in E6:
         assert [(a.agent_id, a.agent_class, a.controller, a.start_delay) for a in c.agents] == [
             ("a1", "light", c.label, 0.0), ("a2", "heavy_in", c.label, 0.0)]
@@ -106,14 +126,14 @@ def test_e6_same_agents_as_e4_with_own_tasks_and_configs():
                                                     "E6-requests": E6_SERVERS["requests"]}
 
 
-def test_e6_is_twelve_runs_with_own_seeds():
-    assert E6_SEEDS == (1, 2, 3) and SEEDS == (1, 2, 3, 4, 5)   # E6만 3회, 나머지는 그대로
+def test_e6_runs_five_seeds_in_second_submission():
+    assert E6_SEEDS == (1, 2, 3, 4, 5) and SEEDS == (1, 2, 3, 4, 5)   # 2차에서 E6도 5회 (1차는 3회)
     plan = select("E6")
-    assert len(plan) == 12                                  # 병목 2종 × C2·C3 × 시드 3
-    assert sorted({s for _, s in plan}) == [1, 2, 3]
+    assert len(plan) == 2 * len(E6_LABELS) * 5              # 병목 2종 × 컨트롤러 × 시드 5 (C3-ecn이 들어오면 30)
+    assert sorted({s for _, s in plan}) == [1, 2, 3, 4, 5]
     assert [(c.exp, c.label) for c, _ in select("E6", seed=1)] == [
-        ("E6-input", "C2"), ("E6-input", "C3"), ("E6-requests", "C2"), ("E6-requests", "C3")]
-    assert len(select("E4")) == 20 and len(select("minimum")) == 35     # 다른 실험은 그대로
+        (f"E6-{n}", l) for n in ("input", "requests") for l in E6_LABELS]
+    assert len(select("E4")) == 2 * len(E4_LABELS) * 5 and len(select("minimum")) == 35     # 다른 실험은 그대로 (E4는 C3-ecn이 들어오면 30)
 
 
 @pytest.mark.parametrize("path", [E6_SERVERS["input"], E6_SERVERS["requests"], E6_MEASURE])
