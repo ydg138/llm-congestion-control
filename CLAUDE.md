@@ -41,7 +41,7 @@
 
 ```
 server/     가짜 LLM 서버 (P1)
-client/     컨트롤러 C0~C5와 HTTP 클라이언트 (P2)
+client/     컨트롤러 C0~C5와 C3-ecn (P2)
 runner/     작업량 생성, 실험 실행, CSV 기록 (P3)
 analysis/   그래프와 통계 (P4)
 tests/      손으로 계산한 값으로 확인하는 테스트
@@ -62,7 +62,7 @@ docs/       설계 문서
 - 테스트: `pytest -q`
 - 가짜 서버 실행: `.\.venv\Scripts\python.exe -m server.mock_llm` (기본 주소 `http://127.0.0.1:8000`, 설정은 `--config <파일>`. 자세한 건 `docs/SERVER_README.md`)
 - 실험 실행: `python -m runner.run --exp minimum` (E1·E3 × 시드 5회, 결과는 `results/<exp>_<시각>/`. 서버는 이 저장소의 `server/`를 `.venv`로 띄운다. 다른 서버 폴더를 쓸 때만 `--server-dir <폴더>`)
-- 그래프: `python -m analysis.plot results/<파일>.csv` (예정)
+- 그래프: `python -m analysis.plot results/<exp>_<시각>` (표는 `python -m analysis.report_tables results/<exp>_<시각>`, 결과는 그 폴더의 `analysis/`)
 
 ## 실제 API와 비용
 
@@ -90,4 +90,4 @@ docs/       설계 문서
 
 ## 현재 단계
 
-13주차: E4(토큰 공정성)와 C3 증가식 수정. **개발은 11/30 마감**, 12/1부터는 재실행·분석·발표 준비만. 연구 질문은 그대로 두고, 병목 종류에 따라 결과가 다른 점은 한계로 적는다 (11/23 회의). 자세한 할 일은 `docs/week13.md`, 지난 주차 기록은 `docs/week12.md`·`docs/week10.md`.
+2차 제출 준비 (선택, 12/30 23:59 마감): 입력 토큰 병목의 한계를 줄이는 `C3-ecn`을 추가했다 (`docs/controllers.md` 8절). E4·E6를 C2·C3·C3-ecn × 시드 5로 다시 돌리고, 12/28에 결과를 보고 제출 여부를 정한다. 기준 20%와 다른 매개변수는 결과를 보고 바꾸지 않는다. 연구 질문은 그대로다. 지난 기록은 `docs/week13.md`·`docs/week12.md`·`docs/week10.md`.
