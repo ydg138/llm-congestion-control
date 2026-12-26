@@ -100,6 +100,22 @@ def test_without_usable_headers_same_as_c3(headers):
     assert ecn.state() == c3.state()
 
 
+def test_non_numeric_header_is_skipped_and_still_settles():
+    c = ca()                                                    # 요청 헤더가 깨져도 정산하고, 입력 버킷은 계속 본다
+    c.on_success(c.on_send(100, 50), ok(request_left="bad"))
+    assert c.cwnd == 2100.0 and c.in_flight == 0 and not c.reserved
+    c.on_success(c.on_send(100, 50), ok(request_left="bad", input_left=0))
+    assert c.cwnd == 1050.0 and c.in_flight == 0                # 2,100의 절반
+
+
+def test_small_bucket_marks_only_when_header_is_zero():
+    c = ca()                                                    # E6 요청 병목: 한도 3 → 기준 0.6. 헤더는 내림한 정수
+    c.on_success(c.on_send(100, 50), {"headers": {"X-RateLimit-Limit": "3", "X-RateLimit-Remaining": "1"}})
+    assert c.cwnd == 2100.0
+    c.on_success(c.on_send(100, 50), {"headers": {"X-RateLimit-Limit": "3", "X-RateLimit-Remaining": "0"}})
+    assert c.cwnd == 1050.0
+
+
 def test_factory_makes_ecn_and_leaves_c3_alone():
     c = make_controller("C3-ecn")
     assert type(c) is TokenECN and c.cfg.mark_ratio == 0.2 and c.cfg.estimate == "max"

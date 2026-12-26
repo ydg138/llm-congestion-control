@@ -384,7 +384,7 @@ class TokenECN(TokenAIMD):
     """C3를 그대로 쓰고, 429가 나기 전에 남은 한도 헤더를 보고 미리 줄인다.
 
     429는 버킷이 거의 비었을 때 큰 요청에만 몰린다. 그래서 C3는 큰 요청을 쓰는 쪽만 줄어든다.
-    남은 한도는 요청 크기와 상관없이 모두에게 같은 값으로 보이므로 모두 같이 줄인다.
+    남은 한도는 요청 크기와 상관없이 모두가 같이 쓰는 버킷의 값이므로 모두 같은 기준으로 줄인다.
     (Chiu & Jain: AIMD가 공정해지려면 모두가 같은 혼잡 신호를 받아야 한다)
     """
 
@@ -394,13 +394,17 @@ class TokenECN(TokenAIMD):
         super().__init__(cfg or TokenECNConfig())
 
     def _marked(self, resp: dict | None) -> bool:
-        """버킷 셋 중 하나라도 남은 비율이 mark_ratio보다 작으면 참. 헤더가 없는 버킷은 건너뛴다."""
+        """버킷 셋 중 하나라도 남은 비율이 mark_ratio보다 작으면 참. 헤더가 없거나 숫자가 아닌 버킷은 건너뛴다."""
         for name in self.LIMITS:
             remaining = _header(resp, name + "-Remaining")
             limit = _header(resp, name + "-Limit")
             if remaining is None or limit is None:
                 continue
-            if float(remaining) < self.cfg.mark_ratio * float(limit):
+            try:
+                low = float(remaining) < self.cfg.mark_ratio * float(limit)
+            except ValueError:                  # 숫자가 아닌 헤더 때문에 예약 정산을 놓치지 않게
+                continue
+            if low:
                 return True
         return False
 
