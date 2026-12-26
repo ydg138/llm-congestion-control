@@ -1,4 +1,4 @@
-"""컨트롤러 C0~C5: 에이전트가 요청을 언제, 몇 개 보낼지 정한다.
+"""컨트롤러 C0~C5와 C3-ecn: 에이전트가 요청을 언제, 몇 개 보낼지 정한다.
 
 순수 로직만 둔다 (asyncio·HTTP 없음). 실행기(runner/agent.py)가 응답을 받을 때마다
 아래 메서드를 불러 준다.
@@ -63,6 +63,11 @@ class TokenConfig:
     max_cwnd: float = 10_000_000.0  # 토큰 윈도 상한
     alpha: float = 0.125            # 출력 길이 EWMA 가중치 (TCP RTT 추정과 같은 1/8)
     estimate: str = "max"           # 예약량: "max"(입력 + 출력 상한) 또는 "ewma"(입력 + 예상 출력)
+
+
+@dataclass(frozen=True)
+class TokenECNConfig(TokenConfig):
+    mark_ratio: float = 0.2         # 남은 한도 ÷ 전체 한도가 이보다 작으면 혼잡 표시로 본다 (ECN 표시 기준)
 
 
 # ---------- 공통 뼈대 ----------
@@ -371,3 +376,37 @@ class ExplicitAIMD(AIMDWindow):
         s = super().state()
         s.update(limit=self.limit, pause_until=self.pause_until)
         return s
+
+
+# ---------- C3-ecn: C3 + 남은 한도 헤더 (TCP ECN) ----------
+
+class TokenECN(TokenAIMD):
+    """C3를 그대로 쓰고, 429가 나기 전에 남은 한도 헤더를 보고 미리 줄인다.
+
+    429는 버킷이 거의 비었을 때 큰 요청에만 몰린다. 그래서 C3는 큰 요청을 쓰는 쪽만 줄어든다.
+    남은 한도는 요청 크기와 상관없이 모두에게 같은 값으로 보이므로 모두 같이 줄인다.
+    (Chiu & Jain: AIMD가 공정해지려면 모두가 같은 혼잡 신호를 받아야 한다)
+    """
+
+    LIMITS = ("X-RateLimit", "X-InputTokenLimit", "X-OutputTokenLimit")    # 요청·입력·출력 버킷
+
+    def __init__(self, cfg: TokenECNConfig | None = None):
+        super().__init__(cfg or TokenECNConfig())
+
+    def _marked(self, resp: dict | None) -> bool:
+        """버킷 셋 중 하나라도 남은 비율이 mark_ratio보다 작으면 참. 헤더가 없는 버킷은 건너뛴다."""
+        for name in self.LIMITS:
+            remaining = _header(resp, name + "-Remaining")
+            limit = _header(resp, name + "-Limit")
+            if remaining is None or limit is None:
+                continue
+            if float(remaining) < self.cfg.mark_ratio * float(limit):
+                return True
+        return False
+
+    def on_success(self, req_no: int, resp: dict | None = None) -> None:
+        if not self._marked(resp):
+            super().on_success(req_no, resp)    # 여유가 있으면 C3와 같음
+            return
+        self._settle(req_no)
+        self._decrease(req_no)                  # ECN: 표시가 붙은 ACK는 손실처럼 절반 (같은 바퀴는 한 번, RFC 3168)
