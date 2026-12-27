@@ -6,7 +6,7 @@
 
 ## 한 줄 요약
 
-여러 LLM 에이전트가 API 한도(요청 수·토큰 수)를 나눠 쓰면 429 오류가 쏟아지고, 한 에이전트가 한도를 독점하기도 한다. 이 문제를 TCP 혼잡 제어 문제로 보고, **서버를 고치지 않고 중앙 조정자 없이** 각 에이전트가 스스로 윈도를 조절하게 했다. 요청 수 AIMD(C2)는 요청 크기가 다르면 토큰을 불공정하게 나누므로, 출력 길이를 모르는 상태에서 동작하는 **토큰 가중 AIMD(C3)** 를 제안하고 비교했다.
+여러 LLM 에이전트가 API 한도(요청 수·토큰 수)를 나눠 쓰면 429 오류가 쏟아지고, 한 에이전트가 한도를 독점하기도 한다. 이 문제를 TCP 혼잡 제어 문제로 보고, **서버를 고치지 않고 중앙 조정자 없이** 각 에이전트가 스스로 윈도를 조절하게 했다. 요청 수 AIMD(C2)는 요청 크기가 다르면 토큰을 불공정하게 나누므로, 출력 길이를 모르는 상태에서 동작하는 **토큰 가중 AIMD(C3)** 를 제안하고 비교했다. 2차 제출에서는 성공 응답의 남은 한도 헤더를 읽어 429 전에 줄이는 **C3-ecn**을 더해 E4·E6를 다시 돌렸다 (결과 절).
 
 | TCP | 이 프로젝트 |
 | --- | --- |
@@ -60,10 +60,11 @@ python3 -m venv .venv
 | --- | --- | --- |
 | `.venv/bin/python -m runner.run --exp E4` | E4: 병목 2종 × C2·C3·C3-ecn × 시드 1\~5 = 30회 | 약 50분 |
 | `.venv/bin/python -m runner.run --exp minimum` | E1·E3 × 시드 1\~5 | 약 20분 |
+| `.venv/bin/python -m runner.run --exp E6 --backend ollama` | E6: 병목 2종 × C2·C3·C3-ecn × 시드 1\~5 = 30회 (GPU · Ollama 필요) | 약 40분 |
 
 결과는 `results/<실험>_<시각>/`에 실행마다 요청 로그 CSV, 서버 통계 JSON, `runs.csv`(실행 목록), `server/`(서버 상태 로그)로 남는다. 형식은 `docs/interface.md`.
 
-E6(로컬 LLM)는 GPU와 Ollama(`llama3.1:8b`)가 있어야 한다. 절차는 `docs/e6_runbook.md`. 환경이 없으면 아래 릴리스의 결과 zip으로 확인한다.
+E6(로컬 LLM)는 GPU와 Ollama(`llama3.1:8b`)가 있어야 하고, 다른 창에서 `OLLAMA_NUM_PARALLEL=4 ollama serve`로 병렬 4를 켜 둔다 (Windows PowerShell은 `$env:OLLAMA_NUM_PARALLEL = "4"` 뒤 `ollama serve`). 끝나면 `.venv/bin/python -m runner.relay_check results/E6_<시각>`로 중계 오류를 확인한다. 절차는 `docs/e6_runbook.md`. 환경이 없으면 아래 릴리스의 결과 zip으로 확인한다.
 
 ### 4. Jain 지수 다시 계산 (몇 초)
 
@@ -74,7 +75,15 @@ E6(로컬 LLM)는 GPU와 Ollama(`llama3.1:8b`)가 있어야 한다. 절차는 `d
 
 결과 폴더 안 `analysis/`에 실행별 지표(`metrics_per_run.csv`), 조건별 평균 · 표준편차 · 최소 · 최대(`summary.csv`), 공정성 비교 그래프(`fairness_comparison.png`), 실행별 누적 토큰 그래프가 생긴다. Jain 지수는 두 에이전트가 같이 돈 구간에 끝난 성공 요청의 입력 + 출력 토큰으로 계산한다 (`analysis/metrics.py`).
 
-아래 결과표는 실험을 다시 돌리지 않고 릴리스의 확정 zip으로 바로 확인할 수 있다.
+아래 결과표는 실험을 다시 돌리지 않고 릴리스의 확정 zip으로 바로 확인할 수 있다. 2차 결과(C3-ecn 포함)는 이렇게 한다.
+
+```bash
+curl -LO https://github.com/ydg138/llm-congestion-control/releases/download/v2.0-second-submission/E4_20261226-192621.zip
+unzip -q E4_20261226-192621.zip
+.venv/bin/python -m analysis.report_tables E4_20261226-192621
+```
+
+E6은 같은 릴리스의 `E6_20261226-202443.zip`을 풀어 `E6_20261226-202443` 폴더에 같은 명령을 쓴다. 1차 결과(C2 · C3)는 이렇게 한다.
 
 ```bash
 curl -LO https://github.com/ydg138/llm-congestion-control/releases/download/v1.0-presentation/E4_20261129-214521.zip
@@ -82,15 +91,20 @@ unzip -q E4_20261129-214521.zip
 .venv/bin/python -m analysis.report_tables E4_20261129-214521
 ```
 
-`E4_20261129-214521/analysis/summary.csv`의 `token_jain_mean`과 `heavy_share_mean`이 아래 결과표 값이다 (예: E4-requests C2 0.663 · 0.86, C3 0.901 · 0.66). zip이 Windows에서 만들어져 `unzip`이 역슬래시 경고를 내지만 정상으로 풀린다. Windows는 탐색기로 풀고 `curl` 대신 `curl.exe`를 쓴다. E6은 `E6_20261129-165514.zip`을 풀어 `E6_20261129-165514` 폴더에 같은 명령을 쓴다 (zip 안의 나머지 두 폴더는 시험 실행).
+`analysis/summary.csv`의 `token_jain_mean`과 `heavy_share_mean`이 아래 결과표 값이다 (예: 2차 E4-input C3-ecn 0.992 · 0.54, 1차 E4-requests C3 0.901 · 0.66). zip이 Windows에서 만들어져 `unzip`이 역슬래시 경고를 내지만 정상으로 풀린다. Windows는 탐색기로 풀고 `curl` 대신 `curl.exe`를 쓴다. E6은 `E6_20261129-165514.zip`을 풀어 `E6_20261129-165514` 폴더에 같은 명령을 쓴다 (zip 안의 나머지 두 폴더는 시험 실행).
 
 ### 발표에 쓴 결과 파일
 
-결과 CSV는 저장소에 올리지 않고 [릴리스 v1.0-presentation](https://github.com/ydg138/llm-congestion-control/releases/tag/v1.0-presentation)에 zip으로 첨부했다.
+결과 CSV는 저장소에 올리지 않고 릴리스에 zip으로 첨부했다. 2차 결과는 [릴리스 v2.0-second-submission](https://github.com/ydg138/llm-congestion-control/releases/tag/v2.0-second-submission), 1차 결과는 [릴리스 v1.0-presentation](https://github.com/ydg138/llm-congestion-control/releases/tag/v1.0-presentation)에 있다.
 
-| zip | 내용 |
+| zip (2차) | 내용 |
 | --- | --- |
-| `E4_20261129-214521.zip` | **E4 확정** (아래 결과표) |
+| `E4_20261226-192621.zip` | **E4 2차 확정** (12/26, C2 · C3 · C3-ecn × 병목 2종 × 5회 = 30회) |
+| `E6_20261226-202443.zip` | **E6 2차 확정** (12/26, 로컬 Ollama 병렬 4, 30회) |
+
+| zip (1차) | 내용 |
+| --- | --- |
+| `E4_20261129-214521.zip` | **E4 확정** (아래 1차 결과표) |
 | `E6_20261129-165514.zip` | **E6 확정** (로컬 Ollama) |
 | `minimum_20261119-212845.zip` | E1·E3 (실행기 지터 적용 전) |
 | 그 밖의 zip | 지터 전 실행, E6 보정·측정 자료 (참고용) |
@@ -120,7 +134,25 @@ C3-ecn은 아래 입력 토큰 병목의 한계를 줄이려고 발표 뒤에 �
 | **E4** | **가벼운 에이전트(입력 100) + 무거운 에이전트(입력 1,000)**, 병목 2종 × C2·C3·C3-ecn | **토큰 기준 Jain 지수**, 무거운 쪽 토큰 몫, 처리량 |
 | E6 | E4 축소판을 로컬 LLM(Ollama) 앞 중계 서버로 (중계 서버는 API 한도만 검사) | 가짜 서버에서 본 경향이 나오는가 |
 
-## 결과 (E4, 두 에이전트가 같이 돈 구간의 토큰 Jain 지수, 5회 평균)
+## 결과 (두 에이전트가 같이 돈 구간의 토큰 Jain 지수, 5회 평균)
+
+### 2차 (12/26 정식 실행, C3-ecn 포함)
+
+12/26 데스크탑(Windows, RTX 5080)에서 main `99e47cb`로 E4 30회 · E6 30회를 돌렸다. 60회 모두 `completed`, E4 서버 통계 대조 OK, E6 중계 오류 0. 괄호는 최소\~최대.
+
+| 실험 · 병목 | C2 | C3 | C3-ecn | 무거운 쪽 토큰 몫 (C2 / C3 / C3-ecn) |
+| --- | --- | --- | --- | --- |
+| E4 요청 수 (초당 20건) | 0.688 (0.653\~0.735) | 0.913 (0.814\~0.982) | 0.907 (0.808\~0.996) | 84% / 65% / 63% |
+| E4 입력 토큰 (초당 5,000) | 0.989 (0.977\~1.000) | 0.815 (0.731\~0.867) | 0.992 (0.980\~1.000) | 46% / 26% / 54% |
+| E6 요청 수 (초당 3건) | 0.660 (0.644\~0.672) | 0.739 (0.685\~0.781) | 0.719 (0.696\~0.740) | 86% / 80% / 81% |
+| E6 입력 토큰 (초당 1,000) | 0.735 (0.635\~0.883) | 0.707 (0.611\~0.757) | 0.689 (0.611\~0.772) | 20% / 18% / 16% |
+
+- **E4 입력 토큰 병목**: C3-ecn이 C3의 한계(0.815)를 0.992로 메웠다. 다섯 시드 모두 0.98 이상이다. C2도 0.989로 높아서, C3-ecn이 C2 수준이 된 것으로 본다.
+- **E4 요청 수 병목**: C3 수준을 유지했다 (0.913 → 0.907). 같이 돈 구간의 처리량은 C3 대비 입력 병목 −1.1% (5,080 → 5,024 토큰/초), 요청 병목 −1.7% (17.5 → 17.2 건/초). 작업 전체 완료 시간은 따로 비교하지 않았다.
+- **E6 (로컬 Ollama)**: 요청 수 병목은 C3와 비슷하고, 입력 토큰 병목에서는 개선이 관찰되지 않았다. 가벼운 쪽이 최소 윈도(500토큰)에서도 입력 한도의 77\~84%를 써서 더 줄일 수 없었던 것으로 추정한다. 최소 윈도와 20% 기준을 바꾼 실험, 상용 API 검증은 아직 하지 않았다.
+- C2 · C3는 같은 날 같은 조건으로 다시 돌린 값이라 1차와 최대 0.04 다르다. 결론의 방향은 1차와 같다.
+
+### 1차 (12/8 발표, C2 · C3)
 
 12/8 발표에 쓴 C2·C3 20회 실행을 `analysis.report_tables`로 다시 계산한 값이다 (빠른 시작 4절). C3-ecn은 이 실행에 들어 있지 않다.
 
