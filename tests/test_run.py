@@ -111,7 +111,9 @@ def test_two_agents_late_join_both_complete(server, tmp_path):
     ok = sorted(r["task_id"] for r in rows if r["status"] == "200")
     assert ok == [f"s1-{a}-00{i}" for a in ("a1", "a2") for i in range(3)]   # 2 에이전트 × 3 작업
     first = {a: min(float(r["t_send"]) for r in rows if r["agent_id"] == a) for a in ("a1", "a2")}
-    assert first["a1"] < 0.3 <= first["a2"]
+        # Windows 타이머는 약 15.6ms 단위라 0.3초 대기가 몇 ms 일찍 끝날 수 있다 (실측 0.2993, 0.2955초)
+    early = 0.03
+    assert first["a1"] < 0.3 - early <= first["a2"]         # a1은 바로, a2는 약 0.3초 뒤에 시작
 
 
 def test_stats_json_has_runner_first(server, tmp_path):
