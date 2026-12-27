@@ -8,7 +8,7 @@
 | B | 측정용 중계 서버 (2~3단계만) |
 | C | 나머지 명령 |
 
-예상 시간: 측정 약 5분, seed 1 보정 약 6분, 본 실행 약 20분. Ollama 재시작까지 넣어 약 45분.
+예상 시간: 측정 약 5분, seed 1 보정 약 6분, 본 실행 약 45분. Ollama 재시작까지 넣어 약 70분.
 
 ## 0. 준비
 
@@ -115,7 +115,7 @@ $R = (Get-ChildItem results -Directory -Filter "E6_*" | Sort-Object Name | Selec
 
 `$R`은 가장 최근 E6 결과 폴더다 (실행기 마지막 줄의 `결과 폴더:`와 같아야 함). 측정 폴더는 `E6-measure`라 `E6_*`에 걸리지 않는다.
 
-**합격 기준** (조건별, C2·C3 모두):
+**합격 기준** (조건별, C2·C3·C3-ecn 모두):
 
 | 확인 | 도구 | E6-requests | E6-input |
 | --- | --- | --- | --- |
@@ -142,13 +142,13 @@ E6-input의 대기 추정을 기록만 하는 이유: 처음 약 10초 동안 li
 ## 6. E6 본 실행
 
 ```powershell
-& $PY -m runner.run --exp E6 --backend ollama       # 병목 2종 × C2·C3 × 시드 1~3 = 12회, 약 20분
+& $PY -m runner.run --exp E6 --backend ollama       # 병목 2종 × C2·C3·C3-ecn × 시드 1~5 = 30회, 약 45분
 $R = (Get-ChildItem results -Directory -Filter "E6_*" | Sort-Object Name | Select-Object -Last 1).FullName
 & $PY -m runner.e4_check $R
 & $PY -m runner.relay_check $R
 ```
 
-5단계와 같은 기준으로 12줄을 본다. 분석에는 이 폴더만 쓴다 (5단계 보정 폴더는 쓰지 않음).
+5단계와 같은 기준으로 30줄을 본다. 분석에는 이 폴더만 쓴다 (5단계 보정 폴더는 쓰지 않음).
 
 **결과 해석**: E6의 주 비교는 E6-requests다 (요청 병목이라 요청마다 1씩 빼므로 크기에 따른 비대칭이 없다). E6-input은 같이 도는 구간이 짧고(리허설 8~10초, 슬로 스타트 포함), heavy 한 건이 충전 1초 분량이라(E4는 0.2초) 큰 요청이 막히는 현상이 E4보다 강하므로, 이 한계와 함께 해석한다.
 
